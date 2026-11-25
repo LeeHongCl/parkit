@@ -1,3 +1,4 @@
+import 'interpreted_conditions.dart';
 import 'recommend_item.dart';
 
 class RecommendExcluded {
@@ -18,6 +19,9 @@ class RecommendResult {
   final List<String> notes;
   final String arrivalAt;
   final RecommendExcluded excluded;
+  // recommend_nl 응답에만 존재(명세 3.7). 일반 recommend는 둘 다 null.
+  final InterpretedConditions? interpreted;
+  final double? llmSeconds;
 
   const RecommendResult({
     required this.count,
@@ -25,6 +29,8 @@ class RecommendResult {
     required this.notes,
     required this.arrivalAt,
     required this.excluded,
+    this.interpreted,
+    this.llmSeconds,
   });
 
   factory RecommendResult.fromJson(Map<String, dynamic> json) => RecommendResult(
@@ -35,5 +41,9 @@ class RecommendResult {
         notes: ((json['notes'] as List?) ?? const []).map((e) => e as String).toList(),
         arrivalAt: json['arrival_at'] as String,
         excluded: RecommendExcluded.fromJson(json['excluded'] as Map<String, dynamic>?),
+        interpreted: json['interpreted'] == null
+            ? null
+            : InterpretedConditions.fromJson(json['interpreted'] as Map<String, dynamic>),
+        llmSeconds: (json['llm_seconds'] as num?)?.toDouble(),
       );
 }

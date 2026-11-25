@@ -2,13 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../domain/format.dart';
+import '../domain/realtime_style.dart';
 import 'providers/chat_providers.dart';
 import 'providers/parking_recommend_providers.dart';
+import 'widgets/parking_map.dart';
 
 /// 네이버 지도의 AI 검색창과 비슷한 흐름: 홈 화면 입력창에 텍스트를 넣으면
-/// 이 화면으로 넘어오고, 답변에 주차장이 포함되면 바로 상세로 이동할 수 있다.
-/// 실제 LLM 호출은 아니고(chat_query_parser.dart 참고), 규칙 기반으로 조건을
-/// 해석해 기존 recommend API를 호출한다.
+/// 이 화면으로 넘어와 대화가 이어진다. 문장 해석은 서버(POST recommend_nl,
+/// 명세 3.7)의 LLM이 하며, 10~15초(최대 약 1분)가 걸릴 수 있다. LLM이 꺼져
+/// 있으면(503) 에러로 보여주지 않고 홈 화면의 조건 입력으로 안내한다.
 class ChatScreen extends ConsumerStatefulWidget {
   final String? initialPrompt;
 
@@ -99,6 +102,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                   'durationMinutes': durationMinutes,
                                   'dataUpdatedDate': dataUpdatedDate,
                                 }),
+                        onGoHome: () => context.go('/home'),
                       );
                     },
                   ),
@@ -141,13 +145,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 class _ChatBubble extends StatelessWidget {
   final ChatMessage message;
   final VoidCallback? onViewDetail;
+  final VoidCallback onGoHome;
 
-  const _ChatBubble({required this.message, required this.onViewDetail});
+  const _ChatBubble({
+    required this.message,
+    required this.onViewDetail,
+    required this.onGoHome,
+  });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isUser = message.isUser;
+    final item = message.item;
+    final realtimeStyle = item == null ? null : realtimeBadgeStyle(item.realtime);
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
@@ -159,19 +170,82 @@ class _ChatBubble extends StatelessWidget {
               ? theme.colorScheme.primaryContainer
               : message.isError
                   ? theme.colorScheme.errorContainer
-                  : theme.colorScheme.surfaceContainerHighest,
+                  : message.isInterpretation
+                      ? theme.colorScheme.surfaceContainerLow
+                      : theme.colorScheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(16),
+          border: message.isInterpretation
+              ? Border.all(color: theme.colorScheme.outlineVariant)
+              : null,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(message.text),
-            if (onViewDetail != null) ...[
+            Text(
+              message.text,
+              style: message.isInterpretation
+                  ? theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)
+                  : null,
+            ),
+            if (message.offerHomeFallback) ...[
               const SizedBox(height: 8),
               FilledButton.tonalIcon(
-                onPressed: onViewDetail,
-                icon: const Icon(Icons.local_parking, size: 18),
-                label: const Text('주차장 확인하기'),
+                onPressed: onGoHome,
+                icon: const Icon(Icons.tune, size: 18),
+                label: const Text('조건 직접 설정하기'),
+              ),
+            ],
+            if (item != null) ...[
+              const SizedBox(height: 10),
+              InkWell(
+                onTap: onViewDetail,
+                child: Text(
+                  item.name,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: theme.colorScheme.primary,
+                    decoration: TextDecoration.underline,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '${formatDistance(item.distanceM)} · ${formatEstimatedFee(item)}',
+                style: theme.textTheme.bodySmall,
+              ),
+              if (realtimeStyle != null) ...[
+                const SizedBox(height: 4),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(realtimeStyle.icon, size: 14, color: realtimeStyle.color),
+                    const SizedBox(width: 4),
+                    Text(
+                      realtimeStyle.label,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: realtimeStyle.color,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: GestureDetector(
+                  onTap: onViewDetail,
+                  child: ParkingMap(
+                    center: item.location,
+                    radiusMeters: 150,
+                    items: [item],
+                    selectedId: item.id,
+                    roadResult: null,
+                    height: 120,
+                    onTapMap: (_) {},
+                    onSelectItem: (_) {},
+                  ),
+                ),
               ),
             ],
           ],
@@ -205,7 +279,7 @@ class _TypingBubble extends StatelessWidget {
               child: CircularProgressIndicator(strokeWidth: 2),
             ),
             SizedBox(width: 10),
-            Text('찾아보는 중...'),
+            Text('문장을 해석하는 중이에요... (최대 1분 정도 걸릴 수 있어요)'),
           ],
         ),
       ),
