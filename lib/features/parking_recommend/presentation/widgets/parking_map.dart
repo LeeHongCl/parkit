@@ -7,6 +7,7 @@ import '../../data/models/lat_lng_point.dart';
 import '../../data/models/recommend_item.dart';
 import '../../data/models/road_nearby_result.dart';
 import '../../domain/realtime_style.dart';
+import '../../domain/road_block.dart';
 
 /// 지도 패키지(flutter_naver_map)에 의존하는 코드는 이 파일에만 둔다.
 /// 다른 화면/위젯은 이 위젯을 통해서만 지도 기능을 사용한다.
@@ -19,6 +20,9 @@ class ParkingMap extends StatefulWidget {
   final double height;
   final ValueChanged<LatLngPoint> onTapMap;
   final ValueChanged<int> onSelectItem;
+  // 노상주차 블록(명세 외 추가 기능)을 탭했을 때 길찾기 카드를 보여주기 위한 콜백.
+  // roadResult를 안 쓰는 화면(상세/챗봇 미니맵)에서는 생략 가능하다.
+  final ValueChanged<RoadBlock>? onSelectRoadBlock;
 
   const ParkingMap({
     super.key,
@@ -30,6 +34,7 @@ class ParkingMap extends StatefulWidget {
     required this.height,
     required this.onTapMap,
     required this.onSelectItem,
+    this.onSelectRoadBlock,
   });
 
   @override
@@ -123,6 +128,23 @@ class _ParkingMapState extends State<ParkingMap> {
           outlineWidth: 0,
         ));
       }
+
+      final onSelectRoadBlock = widget.onSelectRoadBlock;
+      if (onSelectRoadBlock != null) {
+        final blocks = groupRoadSpots(roadResult.spots);
+        for (var i = 0; i < blocks.length; i++) {
+          final block = blocks[i];
+          final icon = await _roadBlockMarkerIcon(count: block.count);
+          final marker = NMarker(
+            id: 'road-block-$i',
+            position: NLatLng(block.center.lat, block.center.lng),
+            icon: icon,
+            caption: NOverlayCaption(text: block.name),
+          );
+          marker.setOnTapListener((_) => onSelectRoadBlock(block));
+          overlays.add(marker);
+        }
+      }
     }
 
     if (!mounted) {
@@ -193,6 +215,44 @@ class _ParkingMapState extends State<ParkingMap> {
     final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
     final bytes = byteData!.buffer.asUint8List();
     return NOverlayImage.fromByteArray(bytes, cacheKey: 'rank-$rank-$selected');
+  }
+
+  // 주차장 순위 마커(녹/빨)와 구분되도록 주황색에 지점 수를 넣은 노상주차 블록 마커.
+  Future<NOverlayImage> _roadBlockMarkerIcon({required int count}) async {
+    const size = 44.0;
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder, Rect.fromLTWH(0, 0, size, size));
+    final center = const Offset(size / 2, size / 2);
+    const radius = size / 2 - 2;
+
+    canvas.drawCircle(center, radius, Paint()..color = Colors.orange);
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+
+    final textPainter = TextPainter(
+      text: TextSpan(
+        text: '$count',
+        style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+      ),
+      textDirection: TextDirection.ltr,
+    );
+    textPainter.layout();
+    textPainter.paint(
+      canvas,
+      Offset(center.dx - textPainter.width / 2, center.dy - textPainter.height / 2),
+    );
+
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(size.toInt(), size.toInt());
+    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+    final bytes = byteData!.buffer.asUint8List();
+    return NOverlayImage.fromByteArray(bytes, cacheKey: 'road-block-$count');
   }
 
   @override

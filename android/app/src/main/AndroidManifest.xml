@@ -45,5 +45,16 @@
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
         </intent>
+        <!-- 길찾기 연결(명세 외 추가 기능): 네이버 지도 앱 설치 여부 확인 + 딥링크 실행,
+             없으면 플레이스토어로 보내기 위해 필요(Android 11+ 패키지 가시성). -->
+        <package android:name="com.nhn.android.nmap"/>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="nmap"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="market"/>
+        </intent>
     </queries>
 </manifest>

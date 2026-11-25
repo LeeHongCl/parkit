@@ -6,6 +6,7 @@ import '../../data/models/recommend_result.dart';
 import '../../data/models/road_nearby_result.dart';
 import '../../data/parking_api_client.dart';
 import '../../domain/recommend_weights.dart';
+import '../../domain/road_block.dart';
 import 'settings_providers.dart';
 
 export '../../domain/recommend_weights.dart';
@@ -187,6 +188,18 @@ class SelectedResultIdNotifier extends Notifier<int?> {
 
 final selectedResultIdProvider = NotifierProvider<SelectedResultIdNotifier, int?>(
   SelectedResultIdNotifier.new,
+);
+
+// --- 지도에서 탭한 노상주차 블록(명세 외 추가 기능: 길찾기 연결용) ---
+class SelectedRoadBlockNotifier extends Notifier<RoadBlock?> {
+  @override
+  RoadBlock? build() => null;
+
+  void select(RoadBlock? block) => state = block;
+}
+
+final selectedRoadBlockProvider = NotifierProvider<SelectedRoadBlockNotifier, RoadBlock?>(
+  SelectedRoadBlockNotifier.new,
 );
 
 // --- 지도 높이 토글(280 ↔ 460) ---
