@@ -2,6 +2,7 @@ import 'ev_info.dart';
 import 'fee_structure.dart';
 import 'hours_info.dart';
 import 'lat_lng_point.dart';
+import 'realtime_info.dart';
 import 'roadside_info.dart';
 
 /// GET /api/v1/parking/recommend 의 items[] 항목.
@@ -30,6 +31,9 @@ class RecommendItem {
   final String feeInfo; // complete | incomplete | unknown
   final String hoursInfo; // open | unknown
   final List<String> reasons;
+  // 대구시가 전체 주차장 중 일부(~70개)에만 제공하는 실시간 혼잡도(명세 3.8).
+  // null이 정상이며 "정보 없음"을 뜻하지, "여유"를 뜻하지 않는다.
+  final RealtimeInfo? realtime;
 
   const RecommendItem({
     required this.id,
@@ -55,6 +59,7 @@ class RecommendItem {
     required this.feeInfo,
     required this.hoursInfo,
     required this.reasons,
+    required this.realtime,
   });
 
   factory RecommendItem.fromJson(Map<String, dynamic> json) => RecommendItem(
@@ -83,5 +88,6 @@ class RecommendItem {
         reasons: ((json['reasons'] as List?) ?? const [])
             .map((e) => e as String)
             .toList(),
+        realtime: RealtimeInfo.fromJson(json['realtime']),
       );
 }

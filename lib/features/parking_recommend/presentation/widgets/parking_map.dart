@@ -6,6 +6,7 @@ import 'package:flutter_naver_map/flutter_naver_map.dart';
 import '../../data/models/lat_lng_point.dart';
 import '../../data/models/recommend_item.dart';
 import '../../data/models/road_nearby_result.dart';
+import '../../domain/realtime_style.dart';
 
 /// 지도 패키지(flutter_naver_map)에 의존하는 코드는 이 파일에만 둔다.
 /// 다른 화면/위젯은 이 위젯을 통해서만 지도 기능을 사용한다.
@@ -86,11 +87,16 @@ class _ParkingMapState extends State<ParkingMap> {
       final selected = widget.selectedId == item.id;
       final color = item.rank == 1 ? Colors.green : Colors.red;
       final icon = await _numberedMarkerIcon(rank: item.rank, color: color, selected: selected);
+      final realtimeStyle = realtimeBadgeStyle(item.realtime);
       final marker = NMarker(
         id: 'parking-${item.id}',
         position: NLatLng(item.location.lat, item.location.lng),
         icon: icon,
         caption: NOverlayCaption(text: item.name),
+        // realtime이 없는 주차장은 배지를 아예 안 보여줘야 하므로(명세 3.8) subCaption을 생략한다.
+        subCaption: realtimeStyle == null
+            ? null
+            : NOverlayCaption(text: realtimeStyle.label, color: realtimeStyle.color),
       );
       marker.setOnTapListener((_) => widget.onSelectItem(item.id));
       overlays.add(marker);
