@@ -30,32 +30,52 @@ class _AiPromptEntryBoxState extends State<AiPromptEntryBox> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
       decoration: BoxDecoration(
-        color: theme.colorScheme.secondaryContainer.withValues(alpha: 0.4),
+        gradient: LinearGradient(
+          colors: [
+            theme.colorScheme.primaryContainer.withValues(alpha: 0.55),
+            theme.colorScheme.secondaryContainer.withValues(alpha: 0.35),
+          ],
+        ),
         borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
+        border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5)),
       ),
       child: Row(
         children: [
-          Icon(Icons.auto_awesome, size: 18, color: theme.colorScheme.primary),
-          const SizedBox(width: 8),
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: theme.colorScheme.primary,
+            ),
+            child: Icon(Icons.auto_awesome, size: 18, color: theme.colorScheme.onPrimary),
+          ),
+          const SizedBox(width: 10),
           Expanded(
             child: TextField(
               controller: _controller,
+              style: theme.textTheme.bodyMedium,
               decoration: const InputDecoration(
                 hintText: 'AI에게 물어보기 (예: 동성로 근처 저렴한 주차장)',
                 border: InputBorder.none,
+                filled: false,
                 isDense: true,
+                contentPadding: EdgeInsets.zero,
               ),
               textInputAction: TextInputAction.send,
               onSubmitted: (_) => _submit(),
             ),
           ),
-          IconButton(
-            icon: const Icon(Icons.send),
+          Material(
             color: theme.colorScheme.primary,
-            onPressed: _submit,
+            shape: const CircleBorder(),
+            child: IconButton(
+              icon: const Icon(Icons.arrow_forward),
+              color: theme.colorScheme.onPrimary,
+              onPressed: _submit,
+            ),
           ),
         ],
       ),

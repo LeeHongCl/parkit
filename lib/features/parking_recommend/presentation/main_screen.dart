@@ -8,6 +8,8 @@ import '../data/models/lat_lng_point.dart';
 import '../data/models/meta_result.dart';
 import '../data/models/recommend_result.dart';
 import '../data/parking_api_client.dart';
+import '../domain/navigation_launcher.dart';
+import '../domain/road_block.dart';
 import 'providers/favorites_providers.dart';
 import 'providers/parking_recommend_providers.dart';
 import 'widgets/ai_prompt_entry_box.dart';
@@ -15,6 +17,8 @@ import 'widgets/condition_panel.dart';
 import 'widgets/parking_map.dart';
 import 'widgets/result_card.dart';
 
+/// 네이버 지도·카카오맵처럼 지도를 전체 화면에 깔고, 검색창은 위에 떠 있고,
+/// 조건·결과는 아래에서 드래그로 여닫는 바텀시트로 올린다.
 class MainScreen extends ConsumerStatefulWidget {
   const MainScreen({super.key});
 
@@ -23,146 +27,269 @@ class MainScreen extends ConsumerStatefulWidget {
 }
 
 class _MainScreenState extends ConsumerState<MainScreen> {
+  static const _collapsedSize = 0.15;
+  static const _defaultSize = 0.46;
+  static const _expandedSize = 0.92;
+
   final _locationService = LocationService();
   final Map<int, GlobalKey> _cardKeys = {};
+  final _sheetController = DraggableScrollableController();
   bool _locating = false;
 
   @override
+  void dispose() {
+    _sheetController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final center = ref.watch(searchCenterProvider);
     final radius = ref.watch(radiusMetersProvider);
     final duration = ref.watch(durationMinutesProvider);
     final arrivalAt = ref.watch(arrivalAtProvider);
     final weights = ref.watch(weightsProvider);
-    final mapExpanded = ref.watch(mapExpandedProvider);
     final roadEnabled = ref.watch(roadOverlayEnabledProvider);
     final roadAsync = ref.watch(roadNearbyResultProvider);
     final recommendAsync = ref.watch(recommendResultProvider);
     final selectedId = ref.watch(selectedResultIdProvider);
     final metaAsync = ref.watch(metaResultProvider);
+    final selectedRoadBlock = ref.watch(selectedRoadBlockProvider);
+
+    final topInset = MediaQuery.paddingOf(context).top;
 
     ref.listen(selectedResultIdProvider, (previous, next) {
       if (next == null) return;
-      final key = _cardKeys[next];
-      final context = key?.currentContext;
-      if (context != null) {
-        Scrollable.ensureVisible(context, duration: const Duration(milliseconds: 300));
+      if (_sheetController.isAttached && _sheetController.size < _defaultSize) {
+        _sheetController.animateTo(
+          _defaultSize,
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOut,
+        );
       }
+      final key = _cardKeys[next];
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final cardContext = key?.currentContext;
+        if (cardContext != null && cardContext.mounted) {
+          Scrollable.ensureVisible(
+            cardContext,
+            duration: const Duration(milliseconds: 300),
+          );
+        }
+      });
     });
 
     final items = recommendAsync.value?.items ?? const [];
     _cardKeys
       ..removeWhere((id, _) => items.every((item) => item.id != id))
-      ..addEntries(items.where((item) => !_cardKeys.containsKey(item.id)).map(
-            (item) => MapEntry(item.id, GlobalKey()),
-          ));
+      ..addEntries(
+        items
+            .where((item) => !_cardKeys.containsKey(item.id))
+            .map((item) => MapEntry(item.id, GlobalKey())),
+      );
 
     return Scaffold(
-      appBar: AppBar(title: const Text('PARKIT')),
-      body: Column(
-        children: [
-          Stack(
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final bodyHeight = constraints.maxHeight;
+          final aboveSheet = bodyHeight * _collapsedSize + 16;
+          return Stack(
             children: [
-              ParkingMap(
-                center: center,
-                radiusMeters: radius,
-                items: items,
-                selectedId: selectedId,
-                roadResult: roadAsync.value,
-                height: mapExpanded ? 460 : 280,
-                onTapMap: (point) => ref.read(searchCenterProvider.notifier).set(point),
-                onSelectItem: (id) => ref.read(selectedResultIdProvider.notifier).select(id),
+              Positioned.fill(
+                child: ParkingMap(
+                  center: center,
+                  radiusMeters: radius,
+                  items: items,
+                  selectedId: selectedId,
+                  roadResult: roadAsync.value,
+                  height: bodyHeight,
+                  onTapMap: (point) =>
+                      ref.read(searchCenterProvider.notifier).set(point),
+                  onSelectItem: (id) =>
+                      ref.read(selectedResultIdProvider.notifier).select(id),
+                  onSelectRoadBlock: (block) => ref
+                      .read(selectedRoadBlockProvider.notifier)
+                      .select(block),
+                ),
+              ),
+              DraggableScrollableSheet(
+                controller: _sheetController,
+                initialChildSize: _defaultSize,
+                minChildSize: _collapsedSize,
+                maxChildSize: _expandedSize,
+                snap: true,
+                snapSizes: const [_collapsedSize, _defaultSize, _expandedSize],
+                builder: (context, scrollController) {
+                  return DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surface,
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(24),
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.15),
+                          blurRadius: 20,
+                          offset: const Offset(0, -6),
+                        ),
+                      ],
+                    ),
+                    child: ListView(
+                      controller: scrollController,
+                      padding: const EdgeInsets.fromLTRB(0, 10, 0, 16),
+                      children: [
+                        Center(
+                          child: Container(
+                            width: 36,
+                            height: 4,
+                            margin: const EdgeInsets.only(bottom: 10),
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.outlineVariant,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Card(
+                            child: ConditionPanel(
+                              radius: radius,
+                              onRadiusChanged: (value) => ref
+                                  .read(radiusMetersProvider.notifier)
+                                  .set(value),
+                              durationMinutes: duration,
+                              onDurationChanged: (value) => ref
+                                  .read(durationMinutesProvider.notifier)
+                                  .set(value),
+                              arrivalAt: arrivalAt,
+                              onArrivalAtChanged: (value) => ref
+                                  .read(arrivalAtProvider.notifier)
+                                  .set(value),
+                              weights: weights,
+                              onFeeWeightChanged: (value) => ref
+                                  .read(weightsProvider.notifier)
+                                  .setFee(value),
+                              onDistanceWeightChanged: (value) => ref
+                                  .read(weightsProvider.notifier)
+                                  .setDistance(value),
+                              onEvWeightChanged: (value) => ref
+                                  .read(weightsProvider.notifier)
+                                  .setEv(value),
+                              onSubmit: () => ref
+                                  .read(recommendParamsProvider.notifier)
+                                  .submit(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.local_parking,
+                                size: 18,
+                                color: theme.colorScheme.primary,
+                              ),
+                              const SizedBox(width: 6),
+                              Text('추천 결과', style: theme.textTheme.titleMedium),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        _ResultsSection(
+                          recommendAsync: recommendAsync,
+                          selectedId: selectedId,
+                          cardKeys: _cardKeys,
+                        ),
+                        _MetaFooter(metaAsync: metaAsync),
+                      ],
+                    ),
+                  );
+                },
               ),
               Positioned(
-                left: 12,
-                top: 12,
+                top: topInset + 12,
+                left: 16,
+                right: 16,
                 child: Column(
                   children: [
-                    _MapIconButton(
-                      icon: mapExpanded ? Icons.unfold_less : Icons.unfold_more,
-                      tooltip: '지도 크기 전환',
-                      onPressed: () => ref.read(mapExpandedProvider.notifier).toggle(),
+                    AiPromptEntryBox(
+                      onSubmit: (prompt) => context.go('/chat', extra: prompt),
                     ),
-                    const SizedBox(height: 8),
-                    _MapIconButton(
-                      icon: Icons.my_location,
-                      tooltip: '현재 위치로 이동',
-                      loading: _locating,
-                      onPressed: _locating ? null : _moveToCurrentLocation,
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 40,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        clipBehavior: Clip.none,
+                        itemCount: daeguQuickJumpLandmarks.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (context, index) {
+                          final landmark = daeguQuickJumpLandmarks[index];
+                          return ActionChip(
+                            label: Text(landmark.name),
+                            backgroundColor: theme.colorScheme.surface,
+                            elevation: 2,
+                            shadowColor: Colors.black.withValues(alpha: 0.12),
+                            onPressed: () => ref
+                                .read(searchCenterProvider.notifier)
+                                .set(landmark.point),
+                          );
+                        },
+                      ),
                     ),
                   ],
                 ),
               ),
               Positioned(
-                right: 12,
-                top: 12,
-                child: FilterChip(
-                  label: Text(
-                    roadEnabled
-                        ? '노상주차 ${roadAsync.value?.totalSpots ?? ''}'
-                        : '노상주차·단속카메라',
+                top: topInset + 118,
+                right: 16,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 200),
+                  child: FilterChip(
+                    label: Text(
+                      roadEnabled
+                          ? '노상주차 ${roadAsync.value?.totalSpots ?? ''}'
+                          : '노상주차·단속카메라',
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall,
+                    ),
+                    selected: roadEnabled,
+                    onSelected: (_) =>
+                        ref.read(roadOverlayEnabledProvider.notifier).toggle(),
+                    backgroundColor: theme.colorScheme.surface,
+                    elevation: 2,
+                    shadowColor: Colors.black.withValues(alpha: 0.12),
                   ),
-                  selected: roadEnabled,
-                  onSelected: (_) => ref.read(roadOverlayEnabledProvider.notifier).toggle(),
-                  backgroundColor: Theme.of(context).colorScheme.surface,
                 ),
               ),
+              Positioned(
+                right: 16,
+                bottom: aboveSheet,
+                child: _MapIconButton(
+                  icon: Icons.my_location,
+                  tooltip: '현재 위치로 이동',
+                  loading: _locating,
+                  onPressed: _locating ? null : _moveToCurrentLocation,
+                ),
+              ),
+              if (selectedRoadBlock != null)
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  bottom: aboveSheet + 56,
+                  child: _RoadBlockCard(
+                    block: selectedRoadBlock,
+                    onClose: () => ref
+                        .read(selectedRoadBlockProvider.notifier)
+                        .select(null),
+                  ),
+                ),
             ],
-          ),
-          Expanded(
-            child: ListView(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                  child: AiPromptEntryBox(
-                    onSubmit: (prompt) => context.push('/chat', extra: prompt),
-                  ),
-                ),
-                SizedBox(
-                  height: 44,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                    itemCount: daeguQuickJumpLandmarks.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 8),
-                    itemBuilder: (context, index) {
-                      final landmark = daeguQuickJumpLandmarks[index];
-                      return ActionChip(
-                        label: Text(landmark.name),
-                        onPressed: () =>
-                            ref.read(searchCenterProvider.notifier).set(landmark.point),
-                      );
-                    },
-                  ),
-                ),
-                const Divider(height: 1),
-                ConditionPanel(
-                  radius: radius,
-                  onRadiusChanged: (value) => ref.read(radiusMetersProvider.notifier).set(value),
-                  durationMinutes: duration,
-                  onDurationChanged: (value) =>
-                      ref.read(durationMinutesProvider.notifier).set(value),
-                  arrivalAt: arrivalAt,
-                  onArrivalAtChanged: (value) => ref.read(arrivalAtProvider.notifier).set(value),
-                  weights: weights,
-                  onFeeWeightChanged: (value) => ref.read(weightsProvider.notifier).setFee(value),
-                  onDistanceWeightChanged: (value) =>
-                      ref.read(weightsProvider.notifier).setDistance(value),
-                  onEvWeightChanged: (value) => ref.read(weightsProvider.notifier).setEv(value),
-                  onSubmit: () => ref.read(recommendParamsProvider.notifier).submit(),
-                ),
-                const Divider(height: 1),
-                _ResultsSection(
-                  recommendAsync: recommendAsync,
-                  selectedId: selectedId,
-                  cardKeys: _cardKeys,
-                ),
-                _MetaFooter(metaAsync: metaAsync),
-                const SizedBox(height: 16),
-              ],
-            ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -180,9 +307,15 @@ class _MainScreenState extends ConsumerState<MainScreen> {
       return;
     }
 
-    ref.read(searchCenterProvider.notifier).set(LatLngPoint(lat: result.lat!, lng: result.lng!));
+    ref
+        .read(searchCenterProvider.notifier)
+        .set(LatLngPoint(lat: result.lat!, lng: result.lng!));
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('현재 위치로 이동: ${result.lat!.toStringAsFixed(5)}, ${result.lng!.toStringAsFixed(5)}')),
+      SnackBar(
+        content: Text(
+          '현재 위치로 이동: ${result.lat!.toStringAsFixed(5)}, ${result.lng!.toStringAsFixed(5)}',
+        ),
+      ),
     );
   }
 }
@@ -205,7 +338,8 @@ class _MapIconButton extends StatelessWidget {
     return Material(
       color: Theme.of(context).colorScheme.surface,
       shape: const CircleBorder(),
-      elevation: 2,
+      elevation: 3,
+      shadowColor: Colors.black.withValues(alpha: 0.2),
       child: IconButton(
         tooltip: tooltip,
         onPressed: onPressed,
@@ -216,6 +350,53 @@ class _MapIconButton extends StatelessWidget {
                 child: CircularProgressIndicator(strokeWidth: 2),
               )
             : Icon(icon),
+      ),
+    );
+  }
+}
+
+class _RoadBlockCard extends StatelessWidget {
+  final RoadBlock block;
+  final VoidCallback onClose;
+
+  const _RoadBlockCard({required this.block, required this.onClose});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.colorScheme.surface,
+      borderRadius: BorderRadius.circular(16),
+      elevation: 4,
+      shadowColor: Colors.black.withValues(alpha: 0.2),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(block.name, style: theme.textTheme.titleMedium),
+                  Text(
+                    '노상주차 공간 ${block.count}면 (참고용)',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            FilledButton.tonalIcon(
+              onPressed: () => NavigationLauncher.openNaverMapDirections(
+                lat: block.center.lat,
+                lng: block.center.lng,
+                name: block.name,
+              ),
+              icon: const Icon(Icons.directions, size: 18),
+              label: const Text('내비 연결'),
+            ),
+            IconButton(onPressed: onClose, icon: const Icon(Icons.close)),
+          ],
+        ),
       ),
     );
   }
@@ -253,28 +434,37 @@ class _ResultsSection extends ConsumerWidget {
                   item: item,
                   selected: selectedId == item.id,
                   isFavorite: favorites.any((f) => f.id == item.id),
-                  onTap: () => ref.read(selectedResultIdProvider.notifier).select(item.id),
-                  onToggleFavorite: () => ref.read(favoritesProvider.notifier).toggle(item),
-                  onDetail: () => context.push('/detail', extra: {
-                    'item': item,
-                    'durationMinutes': ref.read(durationMinutesProvider),
-                    'dataUpdatedDate': dataUpdatedDate,
-                  }),
+                  onTap: () => ref
+                      .read(selectedResultIdProvider.notifier)
+                      .select(item.id),
+                  onToggleFavorite: () =>
+                      ref.read(favoritesProvider.notifier).toggle(item),
+                  onDetail: () => context.push(
+                    '/detail',
+                    extra: {
+                      'item': item,
+                      'durationMinutes': ref.read(durationMinutesProvider),
+                      'dataUpdatedDate': dataUpdatedDate,
+                    },
+                  ),
                 ),
               ),
             if (result.notes.isNotEmpty)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: result.notes
-                      .map((note) => Text(
-                            note,
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
-                                ?.copyWith(color: Colors.grey),
-                          ))
+                      .map(
+                        (note) => Text(
+                          note,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: Colors.grey),
+                        ),
+                      )
                       .toList(),
                 ),
               ),
@@ -295,7 +485,8 @@ class _ResultsSection extends ConsumerWidget {
             ),
             const SizedBox(height: 12),
             OutlinedButton(
-              onPressed: () => ref.read(recommendParamsProvider.notifier).submit(),
+              onPressed: () =>
+                  ref.read(recommendParamsProvider.notifier).submit(),
               child: const Text('다시 시도'),
             ),
           ],
@@ -318,7 +509,8 @@ class _MetaFooter extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Text(
         '데이터 기준일: $date',
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey),
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: Colors.grey),
       ),
     );
   }

@@ -201,15 +201,3 @@ class SelectedRoadBlockNotifier extends Notifier<RoadBlock?> {
 final selectedRoadBlockProvider = NotifierProvider<SelectedRoadBlockNotifier, RoadBlock?>(
   SelectedRoadBlockNotifier.new,
 );
-
-// --- 지도 높이 토글(280 ↔ 460) ---
-class MapExpandedNotifier extends Notifier<bool> {
-  @override
-  bool build() => false;
-
-  void toggle() => state = !state;
-}
-
-final mapExpandedProvider = NotifierProvider<MapExpandedNotifier, bool>(
-  MapExpandedNotifier.new,
-);
