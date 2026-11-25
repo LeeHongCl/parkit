@@ -51,3 +51,14 @@ String formatDistance(int meters) {
   if (meters < 1000) return '${meters}m';
   return '${(meters / 1000).toStringAsFixed(1)}km';
 }
+
+/// 경차구역표시(명세 외 추가 기능). 백엔드에 경차 전용 구역을 나타내는 전용 필드가
+/// 없어서, 공공데이터 원문인 note/access_note에 "경차"가 언급된 경우에만 그 원문
+/// 그대로를 보여준다 — 면수 등은 집계하지 않고 날조하지 않는다.
+String? lightVehicleNote(RecommendItem item) {
+  final note = item.note;
+  if (note != null && note.contains('경차')) return note;
+  final accessNote = item.accessNote;
+  if (accessNote != null && accessNote.contains('경차')) return accessNote;
+  return null;
+}
