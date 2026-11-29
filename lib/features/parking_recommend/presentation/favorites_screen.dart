@@ -59,33 +59,112 @@ class _FavoritesScreenState extends ConsumerState<FavoritesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final favorites = ref.watch(favoritesProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('즐겨찾기')),
       body: favorites.isEmpty
-          ? const Center(child: Text('즐겨찾기한 주차장이 없습니다.'))
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.favorite_border,
+                      size: 56,
+                      color: theme.colorScheme.outlineVariant,
+                    ),
+                    const SizedBox(height: 16),
+                    Text('즐겨찾기한 주차장이 없어요', style: theme.textTheme.titleMedium),
+                    const SizedBox(height: 6),
+                    Text(
+                      '홈 화면 결과 카드의 하트를 눌러보세요.',
+                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.outline),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              ),
+            )
           : ListView.builder(
+              padding: const EdgeInsets.symmetric(vertical: 8),
               itemCount: favorites.length,
               itemBuilder: (context, index) {
                 final favorite = favorites[index];
-                return ListTile(
-                  leading: const Icon(Icons.local_parking),
-                  title: Text(favorite.name),
-                  subtitle: favorite.address != null ? Text(favorite.address!) : null,
-                  trailing: _loadingId == favorite.id
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : IconButton(
-                          icon: const Icon(Icons.favorite),
-                          color: Theme.of(context).colorScheme.error,
-                          onPressed: () => ref.read(favoritesProvider.notifier).remove(favorite.id),
-                          tooltip: '즐겨찾기 해제',
-                        ),
-                  onTap: _loadingId != null ? null : () => _openDetail(favorite),
+                final loading = _loadingId == favorite.id;
+                return Card(
+                  margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  child: InkWell(
+                    onTap: _loadingId != null ? null : () => _openDetail(favorite),
+                    borderRadius: BorderRadius.circular(20),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 44,
+                            height: 44,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: theme.colorScheme.primaryContainer,
+                            ),
+                            child: Icon(
+                              Icons.local_parking,
+                              color: theme.colorScheme.onPrimaryContainer,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  favorite.name,
+                                  style: theme.textTheme.titleMedium,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                if (favorite.address != null) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    favorite.address!,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.outline,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          if (loading)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 8),
+                              child: SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              ),
+                            )
+                          else ...[
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.favorite),
+                              color: theme.colorScheme.error,
+                              onPressed: () =>
+                                  ref.read(favoritesProvider.notifier).remove(favorite.id),
+                              tooltip: '즐겨찾기 해제',
+                            ),
+                            Icon(Icons.chevron_right, color: theme.colorScheme.outline),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
                 );
               },
             ),
