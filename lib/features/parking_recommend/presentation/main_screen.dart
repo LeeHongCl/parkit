@@ -29,7 +29,10 @@ class MainScreen extends ConsumerStatefulWidget {
 class _MainScreenState extends ConsumerState<MainScreen> {
   static const _collapsedSize = 0.15;
   static const _defaultSize = 0.46;
-  static const _expandedSize = 0.92;
+  // 상단 검색창(AI 프롬프트 박스 + 랜드마크 칩)이 차지하는 높이 + 여유 공간.
+  // 시트가 이 아래까지만 올라가게 해서, 올렸을 때 리스트 내용이 검색창 뒤로
+  // 겹쳐 스크롤되는 걸 막는다.
+  static const _topPanelReservedHeight = 148.0;
 
   final _locationService = LocationService();
   final Map<int, GlobalKey> _cardKeys = {};
@@ -94,6 +97,8 @@ class _MainScreenState extends ConsumerState<MainScreen> {
         builder: (context, constraints) {
           final bodyHeight = constraints.maxHeight;
           final aboveSheet = bodyHeight * _collapsedSize + 16;
+          final expandedSize = (1 - (topInset + _topPanelReservedHeight) / bodyHeight)
+              .clamp(_defaultSize + 0.1, 0.95);
           return Stack(
             children: [
               Positioned.fill(
@@ -117,9 +122,9 @@ class _MainScreenState extends ConsumerState<MainScreen> {
                 controller: _sheetController,
                 initialChildSize: _defaultSize,
                 minChildSize: _collapsedSize,
-                maxChildSize: _expandedSize,
+                maxChildSize: expandedSize,
                 snap: true,
-                snapSizes: const [_collapsedSize, _defaultSize, _expandedSize],
+                snapSizes: [_collapsedSize, _defaultSize, expandedSize],
                 builder: (context, scrollController) {
                   return DecoratedBox(
                     decoration: BoxDecoration(
