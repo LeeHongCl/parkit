@@ -4,7 +4,9 @@ import 'package:google_fonts/google_fonts.dart';
 /// 앱 전체 디자인 토큰을 한 곳에 모아둔다. 개별 화면은 Theme.of(context)로만
 /// 색/모양을 가져오고, 색상 하드코딩은 하지 않는다.
 class AppTheme {
-  static const _seedColor = Color(0xFF2F6FED);
+  // 딥 인디고 — 혼잡도 표시(여유=초록/혼잡=주황/만차=빨강)와 겹치지 않으면서
+  // 기존 파란색보다 더 또렷한 브랜드 컬러.
+  static const _seedColor = Color(0xFF534AB7);
 
   static ThemeData light() => _build(Brightness.light);
 
