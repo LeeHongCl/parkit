@@ -13,6 +13,10 @@ class ConditionPanel extends StatelessWidget {
   final ValueChanged<double> onFeeWeightChanged;
   final ValueChanged<double> onDistanceWeightChanged;
   final ValueChanged<double> onEvWeightChanged;
+  final String? myVehicle;
+  final ValueChanged<String?> onMyVehicleChanged;
+  final bool myVehicleIsEv;
+  final ValueChanged<bool> onMyVehicleIsEvChanged;
   final VoidCallback onSubmit;
 
   const ConditionPanel({
@@ -27,6 +31,10 @@ class ConditionPanel extends StatelessWidget {
     required this.onFeeWeightChanged,
     required this.onDistanceWeightChanged,
     required this.onEvWeightChanged,
+    required this.myVehicle,
+    required this.onMyVehicleChanged,
+    required this.myVehicleIsEv,
+    required this.onMyVehicleIsEvChanged,
     required this.onSubmit,
   });
 
@@ -95,6 +103,29 @@ class ConditionPanel extends StatelessWidget {
           ),
           Text('전기차 충전 중요도', style: theme.textTheme.labelLarge),
           Slider(value: weights.ev, min: 0, max: 1, divisions: 10, onChanged: onEvWeightChanged),
+          const Divider(height: 24),
+          Text('내 차 정보', style: theme.textTheme.labelLarge),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              ChoiceChip(
+                label: const Text('경차'),
+                selected: myVehicle == 'compact',
+                onSelected: (selected) => onMyVehicleChanged(selected ? 'compact' : null),
+              ),
+              ChoiceChip(
+                label: const Text('일반'),
+                selected: myVehicle == 'normal',
+                onSelected: (selected) => onMyVehicleChanged(selected ? 'normal' : null),
+              ),
+              FilterChip(
+                label: const Text('전기차'),
+                selected: myVehicleIsEv,
+                onSelected: onMyVehicleIsEvChanged,
+              ),
+            ],
+          ),
           const SizedBox(height: 8),
           FilledButton.icon(
             onPressed: weights.hasAnyPositive ? onSubmit : null,

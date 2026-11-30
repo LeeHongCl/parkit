@@ -7,6 +7,9 @@ class InterpretedConditions {
   final int durationMin;
   final int? arriveInMin;
   final int radiusM;
+  // 요청에 vehicle/is_ev를 보낸 경우에만 채워진다(2026-11-28 업데이트).
+  final String? vehicle; // compact | normal
+  final bool? isEv;
 
   const InterpretedConditions({
     required this.distance,
@@ -15,6 +18,8 @@ class InterpretedConditions {
     required this.durationMin,
     required this.arriveInMin,
     required this.radiusM,
+    required this.vehicle,
+    required this.isEv,
   });
 
   factory InterpretedConditions.fromJson(Map<String, dynamic> json) {
@@ -25,6 +30,8 @@ class InterpretedConditions {
       durationMin: json['duration_min'] as int,
       arriveInMin: json['arrive_in_min'] as int?,
       radiusM: json['radius_m'] as int,
+      vehicle: json['vehicle'] as String?,
+      isEv: json['is_ev'] as bool?,
     );
   }
 }

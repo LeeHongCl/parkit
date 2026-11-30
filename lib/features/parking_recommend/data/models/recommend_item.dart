@@ -4,6 +4,7 @@ import 'hours_info.dart';
 import 'lat_lng_point.dart';
 import 'realtime_info.dart';
 import 'roadside_info.dart';
+import 'zone_info.dart';
 
 /// GET /api/v1/parking/recommend 의 items[] 항목.
 /// score/parts는 화면에 표시하지 않으므로(명세 5번) 파싱하지 않는다.
@@ -34,6 +35,9 @@ class RecommendItem {
   // 대구시가 전체 주차장 중 일부(~70개)에만 제공하는 실시간 혼잡도(명세 3.8).
   // null이 정상이며 "정보 없음"을 뜻하지, "여유"를 뜻하지 않는다.
   final RealtimeInfo? realtime;
+  // 전용구역(장애인/경차/전기차/임산부 등, 2026-11-28 업데이트). 연결된 주차장
+  // (약 194곳)에만 있고, 없으면 null — "0면"이 아니라 항목을 숨겨야 한다.
+  final List<ZoneInfo>? zones;
 
   const RecommendItem({
     required this.id,
@@ -60,6 +64,7 @@ class RecommendItem {
     required this.hoursInfo,
     required this.reasons,
     required this.realtime,
+    required this.zones,
   });
 
   factory RecommendItem.fromJson(Map<String, dynamic> json) => RecommendItem(
@@ -89,5 +94,8 @@ class RecommendItem {
             .map((e) => e as String)
             .toList(),
         realtime: RealtimeInfo.fromJson(json['realtime']),
+        zones: (json['zones'] as List?)
+            ?.map((e) => ZoneInfo.fromJson(e as Map<String, dynamic>))
+            .toList(),
       );
 }

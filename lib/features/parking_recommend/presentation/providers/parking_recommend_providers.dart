@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/providers/shared_preferences_provider.dart';
 import '../../data/models/lat_lng_point.dart';
 import '../../data/models/meta_result.dart';
 import '../../data/models/recommend_result.dart';
@@ -76,6 +77,48 @@ final weightsProvider = NotifierProvider<WeightsNotifier, RecommendWeights>(
   WeightsNotifier.new,
 );
 
+// --- 내 차 정보(차종/전기차 여부, 2026-11-28 업데이트) — 기기에 저장해두고
+// 로그인 없이도 추천 요청에 바로 반영한다(명세 9번). vehicle=null이면 생략.
+class MyVehicle {
+  final String? vehicle; // null | compact | normal
+  final bool isEv;
+
+  const MyVehicle({required this.vehicle, required this.isEv});
+}
+
+class MyVehicleNotifier extends Notifier<MyVehicle> {
+  static const _vehicleKey = 'my_vehicle_type';
+  static const _isEvKey = 'my_vehicle_is_ev';
+
+  @override
+  MyVehicle build() {
+    final prefs = ref.watch(sharedPreferencesProvider);
+    return MyVehicle(
+      vehicle: prefs.getString(_vehicleKey),
+      isEv: prefs.getBool(_isEvKey) ?? false,
+    );
+  }
+
+  Future<void> setVehicle(String? vehicle) async {
+    state = MyVehicle(vehicle: vehicle, isEv: state.isEv);
+    final prefs = ref.read(sharedPreferencesProvider);
+    if (vehicle == null) {
+      await prefs.remove(_vehicleKey);
+    } else {
+      await prefs.setString(_vehicleKey, vehicle);
+    }
+  }
+
+  Future<void> setIsEv(bool value) async {
+    state = MyVehicle(vehicle: state.vehicle, isEv: value);
+    await ref.read(sharedPreferencesProvider).setBool(_isEvKey, value);
+  }
+}
+
+final myVehicleProvider = NotifierProvider<MyVehicleNotifier, MyVehicle>(
+  MyVehicleNotifier.new,
+);
+
 // --- "추천 받기" 버튼을 눌렀을 때만 실제 요청 파라미터로 확정(스냅샷) ---
 class RecommendParams {
   final LatLngPoint center;
@@ -83,6 +126,8 @@ class RecommendParams {
   final int durationMinutes;
   final DateTime? arrivalAt;
   final RecommendWeights weights;
+  final String? vehicle;
+  final bool isEv;
 
   const RecommendParams({
     required this.center,
@@ -90,6 +135,8 @@ class RecommendParams {
     required this.durationMinutes,
     required this.arrivalAt,
     required this.weights,
+    required this.vehicle,
+    required this.isEv,
   });
 
   @override
@@ -99,23 +146,31 @@ class RecommendParams {
       other.radius == radius &&
       other.durationMinutes == durationMinutes &&
       other.arrivalAt == arrivalAt &&
-      other.weights == weights;
+      other.weights == weights &&
+      other.vehicle == vehicle &&
+      other.isEv == isEv;
 
   @override
-  int get hashCode => Object.hash(center, radius, durationMinutes, arrivalAt, weights);
+  int get hashCode =>
+      Object.hash(center, radius, durationMinutes, arrivalAt, weights, vehicle, isEv);
 }
 
 class RecommendParamsNotifier extends Notifier<RecommendParams> {
   @override
   RecommendParams build() => _snapshot();
 
-  RecommendParams _snapshot() => RecommendParams(
-        center: ref.read(searchCenterProvider),
-        radius: ref.read(radiusMetersProvider),
-        durationMinutes: ref.read(durationMinutesProvider),
-        arrivalAt: ref.read(arrivalAtProvider),
-        weights: ref.read(weightsProvider),
-      );
+  RecommendParams _snapshot() {
+    final myVehicle = ref.read(myVehicleProvider);
+    return RecommendParams(
+      center: ref.read(searchCenterProvider),
+      radius: ref.read(radiusMetersProvider),
+      durationMinutes: ref.read(durationMinutesProvider),
+      arrivalAt: ref.read(arrivalAtProvider),
+      weights: ref.read(weightsProvider),
+      vehicle: myVehicle.vehicle,
+      isEv: myVehicle.isEv,
+    );
+  }
 
   void submit() => state = _snapshot();
 }
@@ -139,6 +194,8 @@ final recommendResultProvider = FutureProvider<RecommendResult>((ref) async {
     wFee: params.weights.fee,
     wDistance: params.weights.distance,
     wEv: params.weights.ev,
+    vehicle: params.vehicle,
+    isEv: params.isEv ? true : null,
   );
 }, retry: (retryCount, error) => null);
 

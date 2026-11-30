@@ -50,6 +50,8 @@ class ParkingApiClient {
     int customersRadius = 100,
     bool excludeClosed = true,
     int limit = 10,
+    String? vehicle,
+    bool? isEv,
   }) async {
     try {
       final response = await _dio.get('/parking/recommend', queryParameters: {
@@ -66,6 +68,9 @@ class ParkingApiClient {
         'customers_radius': customersRadius,
         'exclude_closed': excludeClosed,
         'limit': limit,
+        // 생략하면 서버가 차종을 반영하지 않는다(2026-11-28 업데이트) — null이면 아예 보내지 않는다.
+        'vehicle': ?vehicle,
+        'is_ev': ?isEv,
       });
       return RecommendResult.fromJson(response.data as Map<String, dynamic>);
     } on DioException catch (e) {
@@ -99,11 +104,19 @@ class ParkingApiClient {
     required double lat,
     required double lng,
     required String text,
+    String? vehicle,
+    bool? isEv,
   }) async {
     try {
       final response = await _dio.post(
         '/parking/recommend_nl',
-        data: {'lat': lat, 'lng': lng, 'text': text},
+        data: {
+          'lat': lat,
+          'lng': lng,
+          'text': text,
+          'vehicle': ?vehicle,
+          'is_ev': ?isEv,
+        },
         options: Options(
           sendTimeout: const Duration(seconds: 75),
           receiveTimeout: const Duration(seconds: 75),

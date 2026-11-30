@@ -53,6 +53,7 @@ class _MainScreenState extends ConsumerState<MainScreen> {
     final duration = ref.watch(durationMinutesProvider);
     final arrivalAt = ref.watch(arrivalAtProvider);
     final weights = ref.watch(weightsProvider);
+    final myVehicle = ref.watch(myVehicleProvider);
     final roadEnabled = ref.watch(roadOverlayEnabledProvider);
     final roadAsync = ref.watch(roadNearbyResultProvider);
     final recommendAsync = ref.watch(recommendResultProvider);
@@ -181,6 +182,14 @@ class _MainScreenState extends ConsumerState<MainScreen> {
                               onEvWeightChanged: (value) => ref
                                   .read(weightsProvider.notifier)
                                   .setEv(value),
+                              myVehicle: myVehicle.vehicle,
+                              onMyVehicleChanged: (value) => ref
+                                  .read(myVehicleProvider.notifier)
+                                  .setVehicle(value),
+                              myVehicleIsEv: myVehicle.isEv,
+                              onMyVehicleIsEvChanged: (value) => ref
+                                  .read(myVehicleProvider.notifier)
+                                  .setIsEv(value),
                               onSubmit: () => ref
                                   .read(recommendParamsProvider.notifier)
                                   .submit(),

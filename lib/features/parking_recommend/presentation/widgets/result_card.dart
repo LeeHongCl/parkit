@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../data/models/recommend_item.dart';
 import '../../domain/format.dart';
 import '../../domain/realtime_style.dart';
+import '../../domain/zone_style.dart';
 
 class ResultCard extends StatelessWidget {
   final RecommendItem item;
@@ -27,6 +28,7 @@ class ResultCard extends StatelessWidget {
     final theme = Theme.of(context);
     final realtimeStyle = realtimeBadgeStyle(item.realtime);
     final lightVehicleText = lightVehicleNote(item);
+    final zoneBadges = visibleZoneBadges(item.zones);
     final isTopPick = item.rank == 1;
 
     return Card(
@@ -131,6 +133,32 @@ class ResultCard extends StatelessWidget {
                         ),
                       ),
                     ],
+                  ),
+                ),
+              ],
+              if (zoneBadges.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Padding(
+                  padding: const EdgeInsets.only(left: 42),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: zoneBadges
+                        .map((badge) => Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(badge.icon, size: 16, color: theme.colorScheme.tertiary),
+                                const SizedBox(width: 4),
+                                Text(
+                                  badge.label,
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: theme.colorScheme.tertiary,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ))
+                        .toList(),
                   ),
                 ),
               ],

@@ -5,6 +5,7 @@ import '../data/models/recommend_item.dart';
 import '../domain/format.dart';
 import '../domain/navigation_launcher.dart';
 import '../domain/realtime_style.dart';
+import '../domain/zone_style.dart';
 import 'providers/favorites_providers.dart';
 import 'widgets/parking_map.dart';
 
@@ -27,6 +28,7 @@ class DetailScreen extends ConsumerWidget {
     final isFavorite = ref.watch(favoritesProvider).any((f) => f.id == item.id);
     final realtimeStyle = realtimeBadgeStyle(item.realtime);
     final lightVehicleText = lightVehicleNote(item);
+    final zoneBadges = visibleZoneBadges(item.zones);
 
     return Scaffold(
       appBar: AppBar(
@@ -214,6 +216,26 @@ class DetailScreen extends ConsumerWidget {
                   : '200m 이내 충전소 없음',
             ),
           ),
+          if (zoneBadges.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            _Section(
+              icon: Icons.accessible,
+              title: '전용 구역',
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: zoneBadges
+                    .map((badge) => Chip(
+                          avatar: Icon(badge.icon, size: 18, color: theme.colorScheme.onTertiaryContainer),
+                          label: Text(badge.label),
+                          backgroundColor: theme.colorScheme.tertiaryContainer,
+                          labelStyle: TextStyle(color: theme.colorScheme.onTertiaryContainer),
+                          side: BorderSide.none,
+                        ))
+                    .toList(),
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           _Section(
             icon: Icons.local_parking_outlined,

@@ -56,11 +56,14 @@ class ChatMessagesNotifier extends Notifier<List<ChatMessage>> {
     );
 
     final client = ref.read(parkingApiClientProvider);
+    final myVehicle = ref.read(myVehicleProvider);
     try {
       final result = await client.fetchRecommendNl(
         lat: located.center.lat,
         lng: located.center.lng,
         text: trimmed,
+        vehicle: myVehicle.vehicle,
+        isEv: myVehicle.isEv ? true : null,
       );
 
       final interpreted = result.interpreted;
@@ -116,8 +119,12 @@ String _describeInterpreted(InterpretedConditions c) {
   if (c.ev != 'none') parts.add('전기차 충전 ${_levelLabel(c.ev)}');
   final conditionText = parts.isEmpty ? '강조한 조건 없음' : parts.join(' · ');
   final arrive = c.arriveInMin != null ? ' · ${c.arriveInMin}분 후 도착' : '';
+  final vehicleNote = c.vehicle != null || c.isEv == true
+      ? ' · ${c.vehicle == 'compact' ? '경차' : c.vehicle == 'normal' ? '일반차' : ''}'
+          '${c.isEv == true ? (c.vehicle != null ? '·전기차' : '전기차') : ''} 기준으로 추천했어요'
+      : '';
   return '🔍 이렇게 이해했어요 — 중요도: $conditionText · 이용 시간 ${c.durationMin}분$arrive · '
-      '반경 ${c.radiusM}m\n'
+      '반경 ${c.radiusM}m$vehicleNote\n'
       '다르게 이해한 것 같으면 홈 화면에서 조건을 직접 조정해보세요.';
 }
 
