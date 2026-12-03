@@ -20,10 +20,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state, child) => MainShell(child: child),
         routes: [
           GoRoute(path: '/home', builder: (context, state) => const MainScreen()),
-          GoRoute(
-            path: '/chat',
-            builder: (context, state) => ChatScreen(initialPrompt: state.extra as String?),
-          ),
+          GoRoute(path: '/chat', builder: (context, state) => const ChatScreen()),
           GoRoute(path: '/search', builder: (context, state) => const SearchScreen()),
           GoRoute(path: '/favorites', builder: (context, state) => const FavoritesScreen()),
           GoRoute(path: '/settings', builder: (context, state) => const SettingsScreen()),

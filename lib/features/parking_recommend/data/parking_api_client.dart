@@ -5,16 +5,6 @@ import 'models/meta_result.dart';
 import 'models/recommend_result.dart';
 import 'models/road_nearby_result.dart';
 
-/// recommend_nl은 개발자 PC의 LLM이 꺼져 있을 수 있다(503). 이때는 에러로 보여주지 않고
-/// 기존 조건 입력으로 안내해야 하므로(명세 3.7) 일반 오류와 구분할 수 있게 별도 타입으로 던진다.
-class NlUnavailableException implements Exception {
-  final String message;
-  NlUnavailableException(this.message);
-
-  @override
-  String toString() => message;
-}
-
 class ApiException implements Exception {
   final String message;
   ApiException(this.message);
@@ -93,44 +83,6 @@ class ParkingApiClient {
       });
       return RoadNearbyResult.fromJson(response.data as Map<String, dynamic>);
     } on DioException catch (e) {
-      throw _mapError(e);
-    }
-  }
-
-  /// 문장을 서버(LLM)가 해석해 recommend와 같은 형식의 추천 결과를 돌려준다(명세 3.7).
-  /// 응답에 10~15초가 걸릴 수 있고, LLM이 꺼져 있으면 503이 온다 — 이때는
-  /// [NlUnavailableException]으로 구분해서 던진다.
-  Future<RecommendResult> fetchRecommendNl({
-    required double lat,
-    required double lng,
-    required String text,
-    String? vehicle,
-    bool? isEv,
-  }) async {
-    try {
-      final response = await _dio.post(
-        '/parking/recommend_nl',
-        data: {
-          'lat': lat,
-          'lng': lng,
-          'text': text,
-          'vehicle': ?vehicle,
-          'is_ev': ?isEv,
-        },
-        options: Options(
-          sendTimeout: const Duration(seconds: 75),
-          receiveTimeout: const Duration(seconds: 75),
-        ),
-      );
-      return RecommendResult.fromJson(response.data as Map<String, dynamic>);
-    } on DioException catch (e) {
-      if (e.response?.statusCode == 503) {
-        final data = e.response?.data;
-        final detail = data is Map ? data['detail'] : null;
-        throw NlUnavailableException(
-          detail?.toString() ?? '문장 해석을 지금 사용할 수 없습니다. 조건을 직접 설정해 주세요.',
-        );
-      }
       throw _mapError(e);
     }
   }
