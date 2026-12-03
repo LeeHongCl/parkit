@@ -109,12 +109,13 @@ class _ParkingMapState extends State<ParkingMap> {
 
     final roadResult = widget.roadResult;
     if (roadResult != null) {
+      final cameraIcon = await _cameraMarkerIcon();
       for (var i = 0; i < roadResult.cameras.length; i++) {
         final camera = roadResult.cameras[i];
         overlays.add(NMarker(
           id: 'camera-$i',
           position: NLatLng(camera.lat, camera.lng),
-          iconTintColor: Colors.purple,
+          icon: cameraIcon,
           caption: NOverlayCaption(text: camera.place ?? camera.roadName ?? '단속카메라'),
         ));
       }
@@ -253,6 +254,52 @@ class _ParkingMapState extends State<ParkingMap> {
     final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
     final bytes = byteData!.buffer.asUint8List();
     return NOverlayImage.fromByteArray(bytes, cacheKey: 'road-block-$count');
+  }
+
+  // 단속카메라 마커. iconTintColor로 기본 마커 아이콘을 틴트하면 네이버 지도
+  // 네이티브 렌더링에서 색이 옅게(크림색에 가깝게) 나와 현재 위치(파란 핀)와
+  // 구분이 잘 안 되는 문제가 있어, 다른 커스텀 마커들처럼 직접 그려서 확실한
+  // 진한 핑크색 원 + 카메라 아이콘으로 표시한다.
+  Future<NOverlayImage> _cameraMarkerIcon() async {
+    const size = 40.0;
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder, Rect.fromLTWH(0, 0, size, size));
+    const center = Offset(size / 2, size / 2);
+    const radius = size / 2 - 2;
+
+    canvas.drawCircle(center, radius, Paint()..color = Colors.pinkAccent.shade700);
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+
+    final textPainter = TextPainter(
+      text: TextSpan(
+        text: String.fromCharCode(Icons.videocam.codePoint),
+        style: TextStyle(
+          fontFamily: Icons.videocam.fontFamily,
+          package: Icons.videocam.fontPackage,
+          fontSize: 20,
+          color: Colors.white,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    );
+    textPainter.layout();
+    textPainter.paint(
+      canvas,
+      Offset(center.dx - textPainter.width / 2, center.dy - textPainter.height / 2),
+    );
+
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(size.toInt(), size.toInt());
+    final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+    final bytes = byteData!.buffer.asUint8List();
+    return NOverlayImage.fromByteArray(bytes, cacheKey: 'camera-marker');
   }
 
   @override
