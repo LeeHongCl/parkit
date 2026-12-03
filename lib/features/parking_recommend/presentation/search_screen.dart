@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:speech_to_text/speech_recognition_result.dart';
+import 'package:speech_to_text/speech_to_text.dart';
 
 import '../data/daegu_landmarks.dart';
 import '../data/models/lat_lng_point.dart';
@@ -23,18 +25,63 @@ class SearchScreen extends ConsumerStatefulWidget {
 class _SearchScreenState extends ConsumerState<SearchScreen> {
   final _controller = TextEditingController();
   final _geocodeClient = NaverGeocodeClient();
+  final _speech = SpeechToText();
   Timer? _debounce;
 
   String _query = '';
   List<DaeguLandmark> _landmarkResults = daeguSearchableLandmarks;
   List<GeocodeAddress> _addressResults = const [];
   bool _searchingAddress = false;
+  bool _listening = false;
 
   @override
   void dispose() {
+    _speech.stop();
     _controller.dispose();
     _debounce?.cancel();
     super.dispose();
+  }
+
+  // 단말기 자체 음성인식(STT)만 쓴다 — 별도 음성 검색 API는 유료(NCP 캡차/음성,
+  // 네이버 검색 API 등)라서 쓰지 않는다.
+  Future<void> _toggleListening() async {
+    if (_listening) {
+      await _speech.stop();
+      setState(() => _listening = false);
+      return;
+    }
+
+    final available = await _speech.initialize(
+      onStatus: (status) {
+        if (status == 'done' || status == 'notListening') {
+          if (mounted) setState(() => _listening = false);
+        }
+      },
+      onError: (error) {
+        if (!mounted) return;
+        setState(() => _listening = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('음성 인식에 실패했습니다. 다시 시도해 주세요.')),
+        );
+      },
+    );
+    if (!available) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('이 기기에서는 음성 검색을 사용할 수 없습니다.')),
+      );
+      return;
+    }
+
+    setState(() => _listening = true);
+    await _speech.listen(
+      listenOptions: SpeechListenOptions(localeId: 'ko_KR'),
+      onResult: (SpeechRecognitionResult result) {
+        _controller.text = result.recognizedWords;
+        _controller.selection = TextSelection.collapsed(offset: _controller.text.length);
+        _onQueryChanged(result.recognizedWords);
+      },
+    );
   }
 
   void _onQueryChanged(String query) {
@@ -83,12 +130,20 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         title: TextField(
           controller: _controller,
           autofocus: true,
-          decoration: const InputDecoration(
-            hintText: '대구 내 주소·장소를 검색하세요',
+          decoration: InputDecoration(
+            hintText: _listening ? '듣고 있어요…' : '대구 내 주소·장소를 검색하세요',
             border: InputBorder.none,
           ),
           onChanged: _onQueryChanged,
         ),
+        actions: [
+          IconButton(
+            icon: Icon(_listening ? Icons.mic : Icons.mic_none),
+            color: _listening ? theme.colorScheme.primary : null,
+            tooltip: '음성 검색',
+            onPressed: _toggleListening,
+          ),
+        ],
       ),
       body: noResults
           ? const Center(child: Text('검색 결과가 없습니다.'))
