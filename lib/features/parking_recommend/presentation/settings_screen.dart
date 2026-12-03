@@ -4,10 +4,47 @@ import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../auth/presentation/providers/auth_providers.dart';
+import 'providers/favorites_providers.dart';
+import 'providers/parking_recommend_providers.dart';
 import 'providers/settings_providers.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
+
+  Future<void> _confirmDeleteData(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('내 데이터 삭제'),
+        content: const Text(
+          '서버에 저장된 내 차 정보·즐겨찾기가 모두 삭제됩니다. 이 기기에 저장된 내용도 함께 '
+          '지워지며, 되돌릴 수 없습니다. 계정 자체(로그인)는 삭제되지 않습니다.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('취소')),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
+            child: const Text('삭제'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+
+    try {
+      await ref.read(meApiClientProvider).deleteMe();
+    } catch (_) {
+      // 서버 삭제가 실패해도 로컬은 사용자가 요청한 대로 지운다.
+    }
+    await ref.read(myVehicleProvider.notifier).clearLocal();
+    await ref.read(favoritesProvider.notifier).clearLocal();
+
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('내 데이터를 삭제했습니다.')),
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -63,12 +100,25 @@ class SettingsScreen extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: user != null
-                ? SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton(
-                      onPressed: () => ref.read(authControllerProvider.notifier).signOut(),
-                      child: const Text('로그아웃'),
-                    ),
+                ? Column(
+                    children: [
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton(
+                          onPressed: () => ref.read(authControllerProvider.notifier).signOut(),
+                          child: const Text('로그아웃'),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        child: TextButton(
+                          onPressed: () => _confirmDeleteData(context, ref),
+                          style: TextButton.styleFrom(foregroundColor: theme.colorScheme.error),
+                          child: const Text('서버에 저장된 내 데이터 삭제'),
+                        ),
+                      ),
+                    ],
                   )
                 : SizedBox(
                     width: double.infinity,

@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/providers/shared_preferences_provider.dart';
+import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../data/me_api_client.dart';
 import '../../data/models/lat_lng_point.dart';
 import '../../data/models/meta_result.dart';
 import '../../data/models/recommend_result.dart';
@@ -13,6 +15,7 @@ import 'settings_providers.dart';
 export '../../domain/recommend_weights.dart';
 
 final parkingApiClientProvider = Provider<ParkingApiClient>((ref) => ParkingApiClient());
+final meApiClientProvider = Provider<MeApiClient>((ref) => MeApiClient());
 
 // --- 검색 중심 좌표 (지도 탭 / 빠른 이동 / 현재 위치로 갱신) ---
 class SearchCenterNotifier extends Notifier<LatLngPoint> {
@@ -89,10 +92,21 @@ class MyVehicle {
 class MyVehicleNotifier extends Notifier<MyVehicle> {
   static const _vehicleKey = 'my_vehicle_type';
   static const _isEvKey = 'my_vehicle_is_ev';
+  // 서버는 슬롯 2개(차고)를 지원하지만 앱은 "내 차 1대" 개념만 쓰므로
+  // 항상 슬롯 1에 싣고 활성 슬롯으로 지정한다.
+  static const _serverSlot = 1;
 
   @override
   MyVehicle build() {
     final prefs = ref.watch(sharedPreferencesProvider);
+    // 로그인 직후(로그아웃→로그인 전환) 서버에 저장된 차량 정보를 가져와
+    // 반영한다. 로그인된 채로 앱을 새로 켤 때도 첫 스트림 값이 바로
+    // 로그인 상태이므로 여기서 같이 처리된다.
+    ref.listen(authStateProvider, (previous, next) {
+      if (previous?.value == null && next.value != null) {
+        _syncOnLogin();
+      }
+    });
     return MyVehicle(
       vehicle: prefs.getString(_vehicleKey),
       isEv: prefs.getBool(_isEvKey) ?? false,
@@ -101,17 +115,66 @@ class MyVehicleNotifier extends Notifier<MyVehicle> {
 
   Future<void> setVehicle(String? vehicle) async {
     state = MyVehicle(vehicle: vehicle, isEv: state.isEv);
-    final prefs = ref.read(sharedPreferencesProvider);
-    if (vehicle == null) {
-      await prefs.remove(_vehicleKey);
-    } else {
-      await prefs.setString(_vehicleKey, vehicle);
-    }
+    await _persistLocal();
+    await _pushToServerIfPossible();
   }
 
   Future<void> setIsEv(bool value) async {
     state = MyVehicle(vehicle: state.vehicle, isEv: value);
-    await ref.read(sharedPreferencesProvider).setBool(_isEvKey, value);
+    await _persistLocal();
+    await _pushToServerIfPossible();
+  }
+
+  Future<void> _persistLocal() async {
+    final prefs = ref.read(sharedPreferencesProvider);
+    if (state.vehicle == null) {
+      await prefs.remove(_vehicleKey);
+    } else {
+      await prefs.setString(_vehicleKey, state.vehicle!);
+    }
+    await prefs.setBool(_isEvKey, state.isEv);
+  }
+
+  // 차종을 선택 안 한 상태(vehicle == null)는 서버 VehicleIn의 kind가
+  // 필수라 표현할 수 없다 — 그럴 땐 서버 슬롯을 지워 로컬과 맞춘다.
+  Future<void> _pushToServerIfPossible() async {
+    if (ref.read(authStateProvider).value == null) return;
+    final client = ref.read(meApiClientProvider);
+    try {
+      if (state.vehicle != null) {
+        await client.putVehicle(_serverSlot, kind: state.vehicle!, isEv: state.isEv);
+        await client.setActiveVehicle(_serverSlot);
+      } else {
+        await client.deleteVehicle(_serverSlot);
+      }
+    } catch (_) {
+      // 동기화 실패는 조용히 무시 — 로컬 상태가 기준이고, 다음 변경 때 다시 시도된다.
+    }
+  }
+
+  /// 서버 데이터 삭제(설정 화면)와 함께 로컬 차량 정보도 비울 때 쓴다 —
+  /// 서버는 이미 지워졌다고 가정하고 서버에는 다시 요청하지 않는다.
+  Future<void> clearLocal() async {
+    state = const MyVehicle(vehicle: null, isEv: false);
+    await _persistLocal();
+  }
+
+  Future<void> _syncOnLogin() async {
+    try {
+      final me = await ref.read(meApiClientProvider).fetchMe();
+      final activeSlot = me.activeSlot ?? _serverSlot;
+      final serverVehicle = me.vehicles.where((v) => v.slot == activeSlot).firstOrNull ??
+          (me.vehicles.isNotEmpty ? me.vehicles.first : null);
+      if (serverVehicle != null) {
+        state = MyVehicle(vehicle: serverVehicle.kind, isEv: serverVehicle.isEv);
+        await _persistLocal();
+      } else if (state.vehicle != null) {
+        // 서버엔 없고 로컬에만 있던 선택 — 서버로 올려준다.
+        await _pushToServerIfPossible();
+      }
+    } catch (_) {
+      // 동기화 실패는 조용히 무시 — 로그인 자체는 이미 끝난 상태.
+    }
   }
 }
 
