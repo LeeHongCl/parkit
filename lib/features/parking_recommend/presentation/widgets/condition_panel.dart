@@ -91,19 +91,8 @@ class ConditionPanel extends StatelessWidget {
             ],
           ),
           const Divider(height: 24),
-          Text('요금 중요도', style: theme.textTheme.labelLarge),
-          Slider(value: weights.fee, min: 0, max: 1, divisions: 10, onChanged: onFeeWeightChanged),
-          Text('거리 중요도', style: theme.textTheme.labelLarge),
-          Slider(
-            value: weights.distance,
-            min: 0,
-            max: 1,
-            divisions: 10,
-            onChanged: onDistanceWeightChanged,
-          ),
-          Text('전기차 충전 중요도', style: theme.textTheme.labelLarge),
-          Slider(value: weights.ev, min: 0, max: 1, divisions: 10, onChanged: onEvWeightChanged),
-          const Divider(height: 24),
+          // 요금/거리/전기차 충전 중요도 슬라이더는 일단 홈 화면에서 빼고
+          // 설정 화면의 기본값(defaultWeightsProvider)을 그대로 사용한다.
           Text('내 차 정보', style: theme.textTheme.labelLarge),
           const SizedBox(height: 8),
           Wrap(
