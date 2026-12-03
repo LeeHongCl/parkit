@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/auth/presentation/login_screen.dart';
-import '../../features/auth/presentation/signup_screen.dart';
 import '../../features/parking_recommend/data/models/recommend_item.dart';
 import '../../features/parking_recommend/presentation/chat_screen.dart';
 import '../../features/parking_recommend/presentation/detail_screen.dart';
@@ -27,7 +26,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ],
       ),
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
-      GoRoute(path: '/signup', builder: (context, state) => const SignUpScreen()),
       GoRoute(
         path: '/detail',
         builder: (context, state) {

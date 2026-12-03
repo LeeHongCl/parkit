@@ -1,0 +1,40 @@
+{
+  "_comment": "실제 google-services.json은 .gitignore에 등록되어 커밋되지 않는다. Firebase 콘솔(프로젝트: parkit-3fd67) > 프로젝트 설정 > 내 앱(Android, 패키지명 com.parkit.parkit)에서 다운로드해서 이 파일과 같은 위치(android/app/google-services.json)에 넣으면 된다. 디버그/릴리즈 모두 현재 같은 서명(debug keystore)을 쓰므로 SHA-1 하나만 등록돼 있으면 된다.",
+  "project_info": {
+    "project_number": "YOUR_PROJECT_NUMBER",
+    "project_id": "parkit-3fd67",
+    "storage_bucket": "parkit-3fd67.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "YOUR_APP_ID",
+        "android_client_info": {
+          "package_name": "com.parkit.parkit"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "YOUR_WEB_CLIENT_ID.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "YOUR_API_KEY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "YOUR_WEB_CLIENT_ID.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

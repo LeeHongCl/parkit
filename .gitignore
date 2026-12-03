@@ -1,6 +1,10 @@
 # Naver Map 키(Client ID/Secret). 절대 커밋하지 않는다.
 lib/core/config/naver_map_client_id.dart
 
+# Firebase 프로젝트 설정(API 키 포함). 절대 커밋하지 않는다.
+android/app/google-services.json
+lib/core/config/google_signin_config.dart
+
 # Miscellaneous
 *.class
 *.log

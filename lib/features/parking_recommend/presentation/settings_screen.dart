@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../auth/presentation/providers/auth_providers.dart';
 import 'providers/settings_providers.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -12,6 +13,7 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final defaultWeights = ref.watch(defaultWeightsProvider);
     final theme = Theme.of(context);
+    final user = ref.watch(authStateProvider).value;
 
     return Scaffold(
       appBar: AppBar(title: const Text('설정')),
@@ -27,16 +29,27 @@ class SettingsScreen extends ConsumerWidget {
                     CircleAvatar(
                       radius: 22,
                       backgroundColor: theme.colorScheme.surfaceContainerHighest,
-                      child: Icon(Icons.person_outline, color: theme.colorScheme.onSurfaceVariant),
+                      backgroundImage:
+                          user?.photoURL != null ? NetworkImage(user!.photoURL!) : null,
+                      child: user?.photoURL == null
+                          ? Icon(Icons.person_outline, color: theme.colorScheme.onSurfaceVariant)
+                          : null,
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('게스트로 이용 중', style: theme.textTheme.titleSmall),
                           Text(
-                            '로그인하면 즐겨찾기·설정을 기기 간에 동기화할 수 있어요',
+                            user != null
+                                ? (user.displayName ?? user.email ?? '로그인됨')
+                                : '게스트로 이용 중',
+                            style: theme.textTheme.titleSmall,
+                          ),
+                          Text(
+                            user != null
+                                ? (user.email ?? '')
+                                : '로그인하면 즐겨찾기·내 차 정보를 기기 간에 동기화할 수 있어요',
                             style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.outline),
                           ),
                         ],
@@ -49,23 +62,21 @@ class SettingsScreen extends ConsumerWidget {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => context.push('/login'),
-                    child: const Text('로그인'),
+            child: user != null
+                ? SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton(
+                      onPressed: () => ref.read(authControllerProvider.notifier).signOut(),
+                      child: const Text('로그아웃'),
+                    ),
+                  )
+                : SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: () => context.push('/login'),
+                      child: const Text('로그인'),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: FilledButton(
-                    onPressed: () => context.push('/signup'),
-                    child: const Text('회원가입'),
-                  ),
-                ),
-              ],
-            ),
           ),
           const Divider(height: 32),
           const Padding(
