@@ -12,7 +12,7 @@ import '../domain/navigation_launcher.dart';
 import '../domain/road_block.dart';
 import 'providers/favorites_providers.dart';
 import 'providers/parking_recommend_providers.dart';
-import 'widgets/home_search_bar.dart';
+import 'widgets/ai_prompt_entry_box.dart';
 import 'widgets/condition_panel.dart';
 import 'widgets/parking_map.dart';
 import 'widgets/result_card.dart';
@@ -229,8 +229,8 @@ class _MainScreenState extends ConsumerState<MainScreen> {
                 right: 16,
                 child: Column(
                   children: [
-                    HomeSearchBar(
-                      onTap: () => context.go('/search'),
+                    AiPromptEntryBox(
+                      onSubmit: (prompt) => context.go('/chat', extra: prompt),
                     ),
                     const SizedBox(height: 10),
                     SizedBox(

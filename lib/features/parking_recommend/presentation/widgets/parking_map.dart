@@ -58,6 +58,10 @@ class _ParkingMapState extends State<ParkingMap> {
     }
     if (oldWidget.selectedId != widget.selectedId && widget.selectedId != null) {
       _animateToSelected();
+    } else if (oldWidget.center != widget.center) {
+      // 검색 중심(현재 위치 이동, 지점 검색 등으로 바뀐 경우)이 바뀌면
+      // 지도를 그 위치로 이동시켜 보이게 한다.
+      _animateToCenter();
     }
   }
 
@@ -170,6 +174,14 @@ class _ParkingMapState extends State<ParkingMap> {
     if (item == null) return;
     await controller.updateCamera(
       NCameraUpdate.scrollAndZoomTo(target: NLatLng(item.location.lat, item.location.lng)),
+    );
+  }
+
+  Future<void> _animateToCenter() async {
+    final controller = _controller;
+    if (controller == null) return;
+    await controller.updateCamera(
+      NCameraUpdate.scrollAndZoomTo(target: NLatLng(widget.center.lat, widget.center.lng)),
     );
   }
 
