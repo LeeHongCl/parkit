@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/providers/shared_preferences_provider.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../data/me_api_client.dart';
+import '../../data/models/congestion_info.dart';
 import '../../data/models/lat_lng_point.dart';
 import '../../data/models/meta_result.dart';
 import '../../data/models/recommend_result.dart';
@@ -297,6 +298,20 @@ final metaResultProvider = FutureProvider<MetaResult?>((ref) async {
     return null;
   }
 }, retry: (retryCount, error) => null);
+
+// --- 주차장 하나의 시간대별 혼잡도(명세 외 2026-12-05 업데이트) ---
+// 홈에서 고른 도착 예정 시각(arrivalAtProvider)을 그대로 반영하고, 그 값이
+// 바뀌면 자동으로 다시 불러온다. 404를 포함해 어떤 실패든 null로 돌려서
+// "혼잡도 정보 없음"으로 조용히 숨겨지게 한다(이 기능 자체가 보조 정보).
+final congestionProvider = FutureProvider.family<CongestionInfo?, int>((ref, lotId) async {
+  final arrivalAt = ref.watch(arrivalAtProvider);
+  final client = ref.watch(parkingApiClientProvider);
+  try {
+    return await client.fetchCongestion(lotId: lotId, arrivalAt: arrivalAt);
+  } catch (_) {
+    return null;
+  }
+});
 
 // --- 지도 마커 ↔ 결과 카드 선택 동기화 ---
 class SelectedResultIdNotifier extends Notifier<int?> {

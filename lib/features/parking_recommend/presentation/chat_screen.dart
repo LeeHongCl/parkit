@@ -2,22 +2,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../data/models/recommend_item.dart';
 import '../data/parking_api_client.dart';
 import '../domain/format.dart';
 import '../domain/realtime_style.dart';
 import 'providers/chat_providers.dart';
 import 'providers/favorites_providers.dart';
 import 'providers/parking_recommend_providers.dart';
+import 'widgets/congestion_chart.dart';
 import 'widgets/parking_map.dart';
 import 'widgets/result_card.dart';
 
-/// "AI추천" 탭. 네이버 지도의 AI 검색창과 비슷한 흐름: 홈 화면 입력창에 텍스트를
-/// 넣으면 이 화면으로 넘어와 대화가 이어진다. 문장 해석은 서버(POST recommend_nl,
-/// 명세 3.7)의 LLM이 하며, 10~15초(최대 약 1분)가 걸릴 수 있다. LLM이 꺼져
-/// 있으면(503) 에러로 보여주지 않고 홈 화면의 조건 입력으로 안내한다.
-/// 아직 아무 질문도 안 했을 때는 비워두지 않고, 현재 조건 기준 주변 주차장
-/// 추천(기존 /recommend 결과, 홈과 같은 데이터)을 먼저 보여준다 — 백엔드가
-/// 별도의 "AI 추천" 전용 데이터를 내려주게 되면 그때 이 부분만 바꾸면 된다.
+/// "예상혼잡도" 탭. 아직 아무 질문도 안 했을 때는 현재 조건 기준 주변 주차장
+/// 추천(기존 /recommend 결과, 홈과 같은 데이터)을 보여주고, 각 카드에서
+/// "예상 혼잡도"를 펼쳐 시간대별 그래프(명세 외 2026-12-05 업데이트, GET
+/// /parking/{id}/congestion)를 볼 수 있다. 네이버 지도 AI 검색창과 비슷한
+/// 흐름으로, 홈 화면 입력창에 문장을 넣으면 이 화면으로 넘어와 대화가
+/// 이어진다 — 문장 해석은 서버(POST recommend_nl, 명세 3.7)의 LLM이 하며
+/// 10~15초(최대 약 1분)가 걸릴 수 있다. LLM이 꺼져 있으면(503) 에러로
+/// 보여주지 않고 홈 화면의 조건 입력으로 안내한다.
 class ChatScreen extends ConsumerStatefulWidget {
   final String? initialPrompt;
 
@@ -75,12 +78,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     ref.listen(chatMessagesProvider, (previous, next) => _scrollToBottom());
     ref.listen(chatLoadingProvider, (previous, next) => _scrollToBottom());
 
+    final showDefault = messages.isEmpty && !loading;
     return Scaffold(
-      appBar: AppBar(title: const Text('AI에게 물어보기')),
+      appBar: AppBar(title: Text(showDefault ? '예상혼잡도' : 'AI에게 물어보기')),
       body: Column(
         children: [
           Expanded(
-            child: messages.isEmpty && !loading
+            child: showDefault
                 ? _NearbyRecommendations(
                     durationMinutes: durationMinutes,
                     dataUpdatedDate: dataUpdatedDate,
@@ -158,11 +162,11 @@ class _NearbyRecommendations extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
       children: [
-        Text('주변 주차장 추천', style: theme.textTheme.titleMedium),
+        Text('주변 주차장 추천 · 예상혼잡도', style: theme.textTheme.titleMedium),
         const SizedBox(height: 4),
         Text(
-          '지금 설정된 조건 기준이에요. 더 구체적으로 물어보고 싶다면 아래 입력창을 써보세요.\n'
-          '예: "동성로 근처 저렴한 주차장 찾아줘"',
+          '지금 설정된 조건 기준이에요. 카드의 "예상 혼잡도"를 눌러 시간대별 그래프를 볼 수 있어요.\n'
+          '더 구체적으로 물어보고 싶다면 아래 입력창을 써보세요. 예: "동성로 근처 저렴한 주차장 찾아줘"',
           style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.outline),
         ),
         const SizedBox(height: 12),
@@ -171,11 +175,9 @@ class _NearbyRecommendations extends ConsumerWidget {
             children: result.items
                 .map((item) => Padding(
                       padding: const EdgeInsets.only(bottom: 8),
-                      child: ResultCard(
+                      child: _CongestionResultCard(
                         item: item,
-                        selected: false,
                         isFavorite: favorites.any((f) => f.id == item.id),
-                        onTap: () {},
                         onToggleFavorite: () =>
                             ref.read(favoritesProvider.notifier).toggle(item),
                         onDetail: () => context.push('/detail', extra: {
@@ -201,6 +203,94 @@ class _NearbyRecommendations extends ConsumerWidget {
             ),
           ),
         ),
+      ],
+    );
+  }
+}
+
+class _CongestionResultCard extends ConsumerStatefulWidget {
+  final RecommendItem item;
+  final bool isFavorite;
+  final VoidCallback onToggleFavorite;
+  final VoidCallback onDetail;
+
+  const _CongestionResultCard({
+    required this.item,
+    required this.isFavorite,
+    required this.onToggleFavorite,
+    required this.onDetail,
+  });
+
+  @override
+  ConsumerState<_CongestionResultCard> createState() => _CongestionResultCardState();
+}
+
+class _CongestionResultCardState extends ConsumerState<_CongestionResultCard> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    // 혼잡도 정보가 아예 없는 주차장(404)은 토글 자체를 숨긴다(명세: "그래프
+    // 영역을 통째로 숨겨주세요"). 로딩 중에는 결과가 나올 때까지 보여주지
+    // 않는다 — 있다가 사라지는 깜빡임보다 조금 늦게 나타나는 쪽이 낫다.
+    final congestionAsync = ref.watch(congestionProvider(widget.item.id));
+    final hasCongestion = congestionAsync.value != null;
+
+    return Column(
+      children: [
+        ResultCard(
+          item: widget.item,
+          selected: false,
+          isFavorite: widget.isFavorite,
+          onTap: () {},
+          onToggleFavorite: widget.onToggleFavorite,
+          onDetail: widget.onDetail,
+        ),
+        if (hasCongestion)
+          Container(
+            margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                InkWell(
+                  onTap: () => setState(() => _expanded = !_expanded),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      children: [
+                        Icon(Icons.bar_chart, size: 18, color: theme.colorScheme.primary),
+                        const SizedBox(width: 6),
+                        Text(
+                          '예상 혼잡도',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.primary,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const Spacer(),
+                        Icon(
+                          _expanded ? Icons.expand_less : Icons.expand_more,
+                          size: 18,
+                          color: theme.colorScheme.primary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (_expanded)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: CongestionChart(lotId: widget.item.id),
+                  ),
+              ],
+            ),
+          ),
       ],
     );
   }

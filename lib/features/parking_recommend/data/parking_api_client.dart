@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../../../core/config/api_config.dart';
+import 'models/congestion_info.dart';
 import 'models/meta_result.dart';
 import 'models/recommend_result.dart';
 import 'models/road_nearby_result.dart';
@@ -131,6 +132,24 @@ class ParkingApiClient {
           detail?.toString() ?? '문장 해석을 지금 사용할 수 없습니다. 조건을 직접 설정해 주세요.',
         );
       }
+      throw _mapError(e);
+    }
+  }
+
+  /// 주차장 하나의 시간대별 혼잡도(명세 외 2026-12-05 업데이트). 로그인이 필요
+  /// 없다. 실시간 제공 주차장 일부에만 있어 404면 null을 돌려준다(그래프를
+  /// 통째로 숨겨야 한다는 뜻) — 그 외 오류는 그대로 던진다.
+  Future<CongestionInfo?> fetchCongestion({required int lotId, DateTime? arrivalAt}) async {
+    try {
+      final response = await _dio.get(
+        '/parking/$lotId/congestion',
+        queryParameters: {
+          if (arrivalAt != null) 'arrival_at': arrivalAt.toUtc().toIso8601String(),
+        },
+      );
+      return CongestionInfo.fromJson(response.data as Map<String, dynamic>);
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) return null;
       throw _mapError(e);
     }
   }

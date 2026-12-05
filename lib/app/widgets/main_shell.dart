@@ -29,9 +29,9 @@ class MainShell extends StatelessWidget {
             label: '홈',
           ),
           NavigationDestination(
-            icon: Icon(Icons.auto_awesome_outlined),
-            selectedIcon: Icon(Icons.auto_awesome),
-            label: 'AI추천',
+            icon: Icon(Icons.bar_chart_outlined),
+            selectedIcon: Icon(Icons.bar_chart),
+            label: '예상혼잡도',
           ),
           NavigationDestination(
             icon: Icon(Icons.search_outlined),
